@@ -1,0 +1,19 @@
+name: customer_health
+source:
+  warehouse: mock
+  query: |
+    select account_id as id,
+           health_score, last_login_at, mrr_usd
+    from analytics.customer_health
+    where updated_at > coalesce({{ since }}, '1970-01-01')
+incremental_field: last_login_at
+primary_key: id
+destination:
+  crm: mock
+  object: companies
+  field_map:
+    health_score: custom_health_score
+    last_login_at: last_login_date
+    mrr_usd: mrr
+batch_size: 100
+on_drift: warn
