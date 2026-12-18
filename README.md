@@ -2,6 +2,8 @@
 
 A small reverse-ETL framework: define a sync from a warehouse query to a CRM custom object in YAML, run it on a cron, and get incremental updates with deduplication, schema drift detection, and per-row retries. The goal is not to replace Hightouch or Census; it's to give a GTM engineer enough primitives to ship a sync in a day without buying a vendor.
 
+> **Status:** the sync engine (YAML models, incremental diff, drift detection, sync state) is implemented and tested against mock warehouse and CRM adapters. Real Snowflake, BigQuery, Postgres, HubSpot and Salesforce adapters are not written yet; the YAML examples below show the intended configuration.
+
 ## The GTM problem this solves
 
 Most mid-market teams have one of three states for warehouse-to-CRM activation:
@@ -73,16 +75,22 @@ See `docs/ADR-001-build-vs-buy-reverse-etl.md` for the full discussion. Highligh
 src/revetl/
   models.py            YAML model parsing + validation
   adapters/
-    warehouse/         snowflake.py, bigquery.py, postgres.py, mock.py
-    crm/               hubspot.py, salesforce.py, mock.py
+    warehouse_mock.py  In-memory warehouse used by tests and the demo
+    crm_mock.py        In-memory CRM that records writes
   drift.py             Compare current schema to last-sync schema
   sync.py              Orchestration: read → diff → drift → write
-  state.py             Postgres-backed last_sync state
+  state.py             SQLAlchemy-backed last_sync state (Postgres or SQLite)
   cli.py
 models/
   customer_health.yaml Sample
 docs/
   ADR-001-build-vs-buy-reverse-etl.md
 ```
+
+## Roadmap
+
+1. Postgres warehouse adapter and HubSpot CRM adapter (a HubSpot developer test account is free).
+2. Snowflake and BigQuery adapters.
+3. Salesforce adapter via the Bulk API.
 
 MIT.

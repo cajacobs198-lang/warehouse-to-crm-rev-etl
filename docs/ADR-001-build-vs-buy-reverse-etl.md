@@ -2,7 +2,7 @@
 
 **Status:** Accepted
 **Date:** 2026-04-22
-**Deciders:** GTM eng, RevOps lead
+**Author:** Chaim Jacobs (solo project)
 
 ## Context
 
