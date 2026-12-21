@@ -15,3 +15,6 @@ jobs:
         env:
           USE_MOCK: "true"
           DATABASE_URL: "sqlite:///./test.db"
+      - name: Run the offline README example
+        run: |
+          python -m revetl.cli run --model models/customer_health.yaml
