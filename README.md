@@ -1,6 +1,6 @@
 # warehouse-to-crm-rev-etl
 
-A small reverse-ETL framework: define a sync from a warehouse query to a CRM custom object in YAML, run it on a cron, and get incremental updates with deduplication, schema drift detection, and per-row retries. The goal is not to replace Hightouch or Census; it's to give a GTM engineer enough primitives to ship a sync in a day without buying a vendor.
+This reverse ETL prototype runs incremental sync and schema drift checks with mock warehouse and CRM adapters. Define a model in YAML and inspect the resulting change set.
 
 > **Status:** the sync engine (YAML models, incremental diff, drift detection, sync state) is implemented and tested against mock warehouse and CRM adapters. Real Snowflake, BigQuery, Postgres, HubSpot and Salesforce adapters are not written yet; the YAML examples below show the intended configuration.
 
@@ -12,13 +12,14 @@ Most mid-market teams have one of three states for warehouse-to-CRM activation:
 2. They have a brittle scheduled SQL query that loads CSVs into HubSpot.
 3. They want to do it but the rev-ops engineer is busy.
 
-This project is the third state, productized into the second one made durable. You write a `models/*.yaml`, set warehouse + CRM credentials, and `python -m revetl run` does the rest.
+The example runs the sync logic against in-memory fixtures and records state in SQLite. A real connector would implement the same adapter interface.
 
 ## Quick start
 
 ```bash
-pip install -r requirements.txt
-cp .env.example .env  # set warehouse + CRM creds, or USE_MOCK=true for offline
+python -m pip install -r requirements.txt
+python -m pip install -e .
+cp .env.example .env  # retain USE_MOCK=true
 python -m revetl.cli run --model models/customer_health.yaml
 ```
 
