@@ -3,10 +3,10 @@ source:
   warehouse: mock
   query: |
     select account_id as id,
-           health_score, last_login_at, mrr_usd
+           health_score, last_login_at, mrr_usd, updated_at
     from analytics.customer_health
     where updated_at > coalesce({{ since }}, '1970-01-01')
-incremental_field: last_login_at
+incremental_field: updated_at
 primary_key: id
 destination:
   crm: mock

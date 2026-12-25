@@ -1,74 +1,28 @@
-# warehouse-to-crm-rev-etl
+# Incremental sync from the warehouse to the CRM
 
-This reverse ETL prototype runs incremental sync and schema drift checks with mock warehouse and CRM adapters. Define a model in YAML and inspect the resulting change set.
+An account upgrades from $4,500 to $5,000 a month without logging in. A sync based on the last login would miss the change. The [customer health model](models/customer_health.yaml) uses `updated_at` to select rows and save progress. It sends `last_login_at` to the CRM only as a customer attribute.
 
-> **Status:** the sync engine (YAML models, incremental diff, drift detection, sync state) is implemented and tested against mock warehouse and CRM adapters. Real Snowflake, BigQuery, Postgres, HubSpot and Salesforce adapters are not written yet; the YAML examples below show the intended configuration.
-
-## The GTM problem this solves
-
-Most mid-market teams have one of three states for warehouse-to-CRM activation:
-
-1. They pay $30k+/year for a vendor for two syncs.
-2. They have a brittle scheduled SQL query that loads CSVs into HubSpot.
-3. They want to do it but the rev-ops engineer is busy.
-
-The example runs the sync logic against in-memory fixtures and records state in SQLite. A real connector would implement the same adapter interface.
+This offline prototype uses in-memory warehouse and CRM adapters with SQLite for sync state. The warehouse simulates the timestamp filter without executing SQL. No live connectors are included.
 
 ## Quick start
 
 ```bash
 python -m pip install -r requirements.txt
 python -m pip install -e .
-cp .env.example .env  # retain USE_MOCK=true
+python -m revetl.cli run --model models/customer_health.yaml
 python -m revetl.cli run --model models/customer_health.yaml
 ```
 
-A model file looks like:
+With fresh state the first run writes three accounts and the second writes zero. The [sync tests](tests/test_sync.py) then change only billing and the update time for one account. Only that account is sent, with its original login date.
 
-```yaml
-# models/customer_health.yaml
-name: customer_health
-source:
-  warehouse: snowflake          # snowflake | bigquery | postgres
-  query: |
-    select account_id as id,
-           health_score, last_login_at, mrr_usd
-    from analytics.customer_health
-    where updated_at > coalesce({{ since }}, '1970-01-01')
-incremental_field: updated_at
-primary_key: id
-destination:
-  crm: hubspot                  # hubspot | salesforce
-  object: companies
-  field_map:
-    health_score: custom_health_score
-    last_login_at: last_login_date
-    mrr_usd: mrr
-batch_size: 100
-on_drift: warn                  # warn | fail
-```
+## Checkpoint behavior
 
-## Architecture
+- Each run accepts timestamps strictly later than the last successful cutoff. Offset timestamps are compared in UTC. Timestamps without an offset are treated as UTC.
+- A missing or invalid update time stops the run before any CRM write. An incomplete write leaves the checkpoint unchanged. A retry may repeat upserts already accepted by a destination.
+- On upgrade, an older demo checkpoint whose saved schema lacks `updated_at` triggers one full refresh. Use a new model name if switching between two existing timestamp fields.
+- The example assumes a complete snapshot and an advancing update time. A production source with late arrivals or arrivals tied at the previous cutoff needs a replay window and deduplication or a source change log.
 
-```mermaid
-flowchart LR
-    A[YAML model] --> B[Loader]
-    B --> C[Warehouse adapter<br/>snowflake / bigquery / pg]
-    C --> D[Diff vs last sync<br/>incremental_field]
-    D --> E[Schema drift check]
-    E --> F[CRM adapter<br/>hubspot / salesforce]
-    F --> G[(Sync state<br/>Postgres)]
-    G --> H[Audit + metrics]
-```
-
-## Design choices
-
-See `docs/ADR-001-build-vs-buy-reverse-etl.md` for the full discussion. Highlights:
-
-- **YAML-first.** The unit of work is a model file. Code paths exist for adapters and not for sync logic.
-- **Adapters are thin.** Each warehouse and CRM adapter implements one `read()` or `write()` method. Adding Redshift or Pipedrive is ~50 lines.
-- **Drift detection is loud, not silent.** When a column appears or disappears in the source query, the engine logs it and either warns or fails per the model's `on_drift` setting. Surprises kill trust.
-- **Sync state in your own Postgres.** No state in third-party SaaS so you can rerun, replay, or migrate without coordinating with a vendor.
+See the [build-or-buy decision](docs/ADR-001-build-vs-buy-reverse-etl.md) for the tradeoffs behind this example.
 
 ## Layout
 
@@ -79,7 +33,8 @@ src/revetl/
     warehouse_mock.py  In-memory warehouse used by tests and the demo
     crm_mock.py        In-memory CRM that records writes
   drift.py             Compare current schema to last-sync schema
-  sync.py              Orchestration: read → diff → drift → write
+  incremental.py       UTC cutoff comparisons and checkpoint calculation
+  sync.py              Read, check schema, select changes, write and save progress
   state.py             SQLAlchemy-backed last_sync state (Postgres or SQLite)
   cli.py
 models/
